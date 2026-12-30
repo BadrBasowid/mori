@@ -6,14 +6,14 @@
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MORI-FUSED: Fused GEMM + Collective Operators &mdash; MORI development (f0061ee2) documentation</title>
+  <title>MORI-FUSED: Fused GEMM + Collective Operators &mdash; MORI development (06bfcfcb) documentation</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
 
   
       <script src="_static/jquery.js?v=5d32c60e"></script>
       <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
-      <script src="_static/documentation_options.js?v=cf9a2942"></script>
+      <script src="_static/documentation_options.js?v=2361e913"></script>
       <script src="_static/doctools.js?v=9bcbadda"></script>
       <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="_static/js/theme.js"></script>
@@ -96,13 +96,18 @@
 <li class="toctree-l1"><a class="reference internal" href="umbp-pure-ssd-mode.html">Pure-SSD mode and multi-drive tiers</a></li>
 <li class="toctree-l1"><a class="reference internal" href="umbp-numa-tier-placement.html">NUMA placement for a DRAM tier</a></li>
 <li class="toctree-l1"><a class="reference internal" href="umbp-ualink-fabric.html">UALink fabric</a></li>
+<li class="toctree-l1"><a class="reference internal" href="umbp/native-l1-cross-tray.html">Native L1 cross-tray sharing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="umbp/multipart-fabric-dram.html">Multipart FABRIC DRAM pools</a></li>
+<li class="toctree-l1"><a class="reference internal" href="umbp/l1-writeback-reservations.html">L1 writeback reservations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="umbp/l1-sdma-copy.html">L1 peer copies with batched SDMA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="umbp-pool-rules.html">Pool rules: per-pool management policy</a></li>
+<li class="toctree-l1"><a class="reference internal" href="umbp-pool-rules-tuning.html">Tuning pool rules</a></li>
 <li class="toctree-l1"><a class="reference internal" href="umbp-kv-indexer-export.html">KV indexer export</a></li>
 <li class="toctree-l1"><a class="reference internal" href="umbp-monitoring.html">Monitoring</a></li>
 <li class="toctree-l1"><a class="reference internal" href="MORI-UMBP-PD-BENCHMARK.html">PD disaggregation benchmark</a></li>
 <li class="toctree-l1"><a class="reference internal" href="UMBP-TIER-MANAGEMENT-BENCHMARK.html">Tier-management benchmark</a></li>
 <li class="toctree-l1"><a class="reference internal" href="umbp-simulation.html">Simulation</a></li>
 <li class="toctree-l1"><a class="reference internal" href="umbp-calibration.html">Calibration</a></li>
-<li class="toctree-l1"><a class="reference internal" href="umbp/native-l1-cross-tray.html">Native L1 sharing across trays</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Tools</span></p>
 <ul>
@@ -118,7 +123,6 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="MORI_JIT_ARCHITECTURE.html">JIT compilation framework</a></li>
 <li class="toctree-l1"><a class="reference internal" href="MORI_JIT_V2_DESIGN.html">JIT v2 (in Chinese)</a></li>
-<li class="toctree-l1"><a class="reference internal" href="MORI-UMBP-SINGLE-NODE-GUIDE.html">UMBP single-node smoke test</a></li>
 </ul>
 
         </div>
@@ -226,10 +230,26 @@ call time, and N a multiple of 128 and K of 32 (<code class="docutils literal no
 shape is refused). Its
 <a class="reference external" href="https://github.com/ROCm/mori/blob/main/python/mori/ops/gemm_ar_decode/README.md">README</a>
 has the design and the measurements.</p>
-<p>This page covers what the seven have in common and the headline numbers. Each
-operator has its own page in this section, with how to call it and its
-measurements; its README, next to its code, has the full design, every
-measurement table and the negative results.</p>
+<p>This page covers what the seven gfx950 operators in the table have in common and
+the headline numbers. Each operator has its own page in this section, with how to
+call it and its measurements; its README, next to its code, has the full design,
+every measurement table and the negative results.</p>
+<p>On <strong>gfx1250</strong>, <code class="docutils literal notranslate"><span class="pre">mori.ops.gemm_ar_gfx1250</span></code> has the GEMM + all-reduce for mxfp8
+operands: <code class="docutils literal notranslate"><span class="pre">GemmAllReduceGfx1250Op</span></code> for prefill, <code class="docutils literal notranslate"><span class="pre">GemmAllReduceDecodeGfx1250Op</span></code> for
+decode-sized M, and <code class="docutils literal notranslate"><span class="pre">GemmAllReduceAutoGfx1250Op</span></code>, which routes each call by its M to
+one of the two. The prefill op does not use the copy engines: the GEMM’s epilogue
+stores each C tile straight into the window of the rank that reduces it, and one
+tail kernel reduces and all-gathers. How to call them and how they work are in the
+<a class="reference external" href="https://github.com/ROCm/mori/blob/main/python/mori/ops/gemm_ar_gfx1250/README.md">README</a>.
+The other gfx1250 operators take the same mxfp8 operands and run the same vendored
+GEMM, each with an epilogue or an A-side mode of its own:
+<a class="reference external" href="https://github.com/ROCm/mori/blob/main/python/mori/ops/gemm_a2a_gfx1250/README.md"><code class="docutils literal notranslate"><span class="pre">GemmA2AGfx1250Op</span></code></a>,
+<a class="reference external" href="https://github.com/ROCm/mori/blob/main/python/mori/ops/gemm_ag_gfx1250/README.md"><code class="docutils literal notranslate"><span class="pre">GemmAgGfx1250Op</span></code></a>,
+<a class="reference external" href="https://github.com/ROCm/mori/blob/main/python/mori/ops/a2a_gemm_gfx1250/README.md"><code class="docutils literal notranslate"><span class="pre">A2aGemmGfx1250Op</span></code></a>
+and
+<a class="reference external" href="https://github.com/ROCm/mori/blob/main/python/mori/ops/ag_gemm_gfx1250/README.md"><code class="docutils literal notranslate"><span class="pre">AgGemmGfx1250Op</span></code></a>,
+each linked to its README. This page’s numbers are gfx950’s; each gfx1250
+operator’s README has its own, against the unfused split.</p>
 <section id="table-of-contents">
 <h2>Table of Contents<a class="headerlink" href="#table-of-contents" title="Link to this heading"></a></h2>
 <ul class="simple">
@@ -403,7 +423,7 @@ largest per-rank M the deployment will see:</p>
 <td><p><code class="docutils literal notranslate"><span class="pre">(world,</span> <span class="pre">k=,</span> <span class="pre">m_max=,</span> <span class="pre">quant=,</span> <span class="pre">chunks=)</span></code></p></td>
 </tr>
 <tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">MegaMoeOp</span></code></p></td>
-<td><p><code class="docutils literal notranslate"><span class="pre">(world,</span> <span class="pre">experts=,</span> <span class="pre">topk=,</span> <span class="pre">hidden=,</span> <span class="pre">m_max=,</span> <span class="pre">send_slack=)</span></code>; <code class="docutils literal notranslate"><span class="pre">vmm_bytes_for(...)</span></code> gives the whole <code class="docutils literal notranslate"><span class="pre">per_rank_vmm</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">(world,</span> <span class="pre">experts=,</span> <span class="pre">topk=,</span> <span class="pre">hidden=,</span> <span class="pre">inter=,</span> <span class="pre">m_max=,</span> <span class="pre">comb_rows=,</span> <span class="pre">small=,</span> <span class="pre">send_slack=)</span></code>; <code class="docutils literal notranslate"><span class="pre">vmm_bytes_for(...)</span></code> gives the whole <code class="docutils literal notranslate"><span class="pre">per_rank_vmm</span></code></p></td>
 </tr>
 </tbody>
 </table>
@@ -457,7 +477,7 @@ column-major, flat, or <code class="docutils literal notranslate"><span class="p
 
   <div role="contentinfo">
     <p>&#169; Copyright 2026, AMD.
-      <span class="lastupdated">Last updated on 2026-12-18.
+      <span class="lastupdated">Last updated on 2026-12-30.
       </span></p>
   </div>
 
